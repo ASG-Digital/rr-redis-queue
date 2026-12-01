@@ -1,12 +1,14 @@
 package redisqueue
 
 import (
-	"github.com/roadrunner-server/api/v4/plugins/v4/jobs"
+	"context"
+	"log/slog"
+
+	"github.com/ASG-Digital/rr-redis-queue/queue"
+	"github.com/roadrunner-server/api-plugins/v6/jobs"
 	"github.com/roadrunner-server/endure/v2/dep"
 	"github.com/roadrunner-server/errors"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
-	"go.uber.org/zap"
-	"redisqueue/queue"
 )
 
 const (
@@ -14,8 +16,10 @@ const (
 	masterPluginName string = "jobs"
 )
 
+var _ jobs.Constructor = (*Plugin)(nil)
+
 type Plugin struct {
-	log    *zap.Logger
+	log    *slog.Logger
 	cfg    Configurer
 	tracer *sdktrace.TracerProvider
 }
@@ -26,7 +30,7 @@ type Configurer interface {
 }
 
 type Logger interface {
-	NamedLogger(name string) *zap.Logger
+	NamedLogger(name string) *slog.Logger
 }
 
 type Tracer interface {
@@ -56,10 +60,10 @@ func (p *Plugin) Collects() []*dep.In {
 	}
 }
 
-func (p *Plugin) DriverFromConfig(configKey string, priorityQueue jobs.Queue, pipeline jobs.Pipeline) (jobs.Driver, error) {
+func (p *Plugin) DriverFromConfig(_ context.Context, configKey string, priorityQueue jobs.Queue, pipeline jobs.Pipeline) (jobs.Driver, error) {
 	return queue.FromConfig(p.tracer, configKey, pipeline, p.log, p.cfg, priorityQueue)
 }
 
-func (p *Plugin) DriverFromPipeline(pipe jobs.Pipeline, priorityQueue jobs.Queue) (jobs.Driver, error) {
+func (p *Plugin) DriverFromPipeline(_ context.Context, pipe jobs.Pipeline, priorityQueue jobs.Queue) (jobs.Driver, error) {
 	return queue.FromPipeline(p.tracer, pipe, p.log, p.cfg, priorityQueue)
 }

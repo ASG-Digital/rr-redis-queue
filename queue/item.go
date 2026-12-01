@@ -4,13 +4,13 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"log/slog"
 	"maps"
 	"sync/atomic"
 	"time"
 
-	"github.com/roadrunner-server/api/v4/plugins/v4/jobs"
+	"github.com/roadrunner-server/api-plugins/v6/jobs"
 	"github.com/roadrunner-server/errors"
-	"go.uber.org/zap"
 )
 
 var _ jobs.Job = (*Item)(nil)
@@ -88,11 +88,11 @@ func (i *Item) Ack() error {
 	}
 
 	if result == transitionResultNoop {
-		i.driver.log.Warn("stale acknowledgement ignored", zap.String("taskID", i.ID()))
+		i.driver.log.Warn("stale acknowledgement ignored", slog.String("taskID", i.ID()))
 		return nil
 	}
 
-	i.driver.log.Debug("task acknowledged and payload removed", zap.String("taskID", i.ID()))
+	i.driver.log.Debug("task acknowledged and payload removed", slog.String("taskID", i.ID()))
 	return nil
 }
 
@@ -104,8 +104,8 @@ func (i *Item) Nack() error {
 	// RoadRunner uses Nack for worker allocation and protocol failures. Retry
 	// transient infrastructure failures without allowing a poison task to loop.
 	i.driver.log.Warn("task negatively acknowledged by RoadRunner; scheduling bounded retry",
-		zap.String("taskID", i.ID()),
-		zap.Int("delivery", i.deliveryCount),
+		slog.String("taskID", i.ID()),
+		slog.Int("delivery", i.deliveryCount),
 	)
 
 	return i.requeue(nil, i.driver.retryDelay)
@@ -125,7 +125,7 @@ func (i *Item) NackWithOptions(requeue bool, delay int) error {
 		return errors.E(errors.Str("failed to discard task in Redis"), err)
 	}
 	if result == transitionResultNoop {
-		i.driver.log.Warn("stale task discard ignored", zap.String("taskID", i.ID()))
+		i.driver.log.Warn("stale task discard ignored", slog.String("taskID", i.ID()))
 	}
 
 	return nil

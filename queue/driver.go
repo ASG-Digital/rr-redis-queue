@@ -4,20 +4,19 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"log/slog"
 	"sync"
 	"sync/atomic"
 	"time"
 
-	"redisqueue/client"
-
+	"github.com/ASG-Digital/rr-redis-queue/client"
 	"github.com/redis/go-redis/v9"
-	"github.com/roadrunner-server/api/v4/plugins/v4/jobs"
+	"github.com/roadrunner-server/api-plugins/v6/jobs"
 	"github.com/roadrunner-server/errors"
 	jprop "go.opentelemetry.io/contrib/propagators/jaeger"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/propagation"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
-	"go.uber.org/zap"
 )
 
 const (
@@ -34,7 +33,7 @@ type Configurer interface {
 
 type Driver struct {
 	mu            sync.Mutex
-	log           *zap.Logger
+	log           *slog.Logger
 	rdb           redis.UniversalClient
 	priorityQueue jobs.Queue
 	pipeline      atomic.Pointer[jobs.Pipeline]
@@ -59,7 +58,7 @@ func FromConfig(
 	tracer *sdktrace.TracerProvider,
 	configKey string,
 	pipe jobs.Pipeline,
-	log *zap.Logger,
+	log *slog.Logger,
 	cfg Configurer,
 	priorityQueue jobs.Queue,
 ) (*Driver, error) {
@@ -126,7 +125,7 @@ func FromConfig(
 func FromPipeline(
 	tracer *sdktrace.TracerProvider,
 	pipe jobs.Pipeline,
-	log *zap.Logger,
+	log *slog.Logger,
 	cfg Configurer,
 	priorityQueue jobs.Queue,
 ) (*Driver, error) {
@@ -218,7 +217,7 @@ func (d *Driver) Push(ctx context.Context, jb jobs.Message) error {
 	}
 
 	item := fromJob(jb)
-	d.log.Debug("item autoack set to", zap.Bool("autoAck", item.Options.AutoAck))
+	d.log.Debug("item autoack set to", slog.Bool("autoAck", item.Options.AutoAck))
 	redisStringData, err := json.Marshal(item)
 	if err != nil {
 		return errors.E(op, fmt.Errorf("failed to JSON encode payload: %w", err))
@@ -234,17 +233,17 @@ func (d *Driver) Push(ctx context.Context, jb jobs.Message) error {
 	}
 
 	if result == transitionResultNoop {
-		d.log.Debug("duplicate task push ignored", zap.String("taskID", item.ID()))
+		d.log.Debug("duplicate task push ignored", slog.String("taskID", item.ID()))
 		return nil
 	}
 
 	if item.Options.DelayDuration() <= 0 {
 		if publishError := d.rdb.Publish(ctx, d.channel, item.GroupID()).Err(); publishError != nil {
-			d.log.Warn("task stored but queue notification failed", zap.String("taskID", item.ID()), zap.Error(publishError))
+			d.log.Warn("task stored but queue notification failed", slog.String("taskID", item.ID()), slog.Any("error", publishError))
 		}
 	}
 
-	d.log.Debug("task stored", zap.String("queue", item.GroupID()), zap.String("taskID", item.ID()))
+	d.log.Debug("task stored", slog.String("queue", item.GroupID()), slog.String("taskID", item.ID()))
 
 	return nil
 }
@@ -271,7 +270,7 @@ func (d *Driver) Run(ctx context.Context, p jobs.Pipeline) error {
 	}
 	d.listen()
 
-	d.log.Debug("Pipeline started", zap.String("pipeline", p.Name()))
+	d.log.Debug("Pipeline started", slog.String("pipeline", p.Name()))
 
 	return nil
 }
@@ -327,9 +326,9 @@ func (d *Driver) Pause(ctx context.Context, pipelineName string) error {
 	}
 
 	d.log.Debug("stop listening for messages",
-		zap.String("driver", pipe.Driver()),
-		zap.String("pipeline", pipe.Name()),
-		zap.Time("start", start),
+		slog.String("driver", pipe.Driver()),
+		slog.String("pipeline", pipe.Name()),
+		slog.Time("start", start),
 	)
 
 	if d.cancel != nil {
@@ -339,10 +338,10 @@ func (d *Driver) Pause(ctx context.Context, pipelineName string) error {
 	atomic.StoreUint32(&d.listeners, 0)
 
 	d.log.Debug("pipeline was paused",
-		zap.String("driver", pipe.Driver()),
-		zap.String("pipeline", pipe.Name()),
-		zap.Time("end", time.Now().UTC()),
-		zap.Duration("elapsed", time.Since(start)),
+		slog.String("driver", pipe.Driver()),
+		slog.String("pipeline", pipe.Name()),
+		slog.Time("end", time.Now().UTC()),
+		slog.Duration("elapsed", time.Since(start)),
 	)
 
 	return nil
@@ -371,9 +370,9 @@ func (d *Driver) Resume(ctx context.Context, pipelineName string) error {
 	}
 
 	d.log.Debug("resume listening for messages",
-		zap.String("driver", pipe.Driver()),
-		zap.String("pipeline", pipe.Name()),
-		zap.Time("start", start),
+		slog.String("driver", pipe.Driver()),
+		slog.String("pipeline", pipe.Name()),
+		slog.Time("start", start),
 	)
 
 	if !atomic.CompareAndSwapUint32(&d.listeners, 0, 1) {
@@ -382,10 +381,10 @@ func (d *Driver) Resume(ctx context.Context, pipelineName string) error {
 	d.listen()
 
 	d.log.Debug("pipeline was resumed",
-		zap.String("driver", pipe.Driver()),
-		zap.String("pipeline", pipe.Name()),
-		zap.Time("end", time.Now().UTC()),
-		zap.Duration("elapsed", time.Since(start)),
+		slog.String("driver", pipe.Driver()),
+		slog.String("pipeline", pipe.Name()),
+		slog.Time("end", time.Now().UTC()),
+		slog.Duration("elapsed", time.Since(start)),
 	)
 
 	return nil
@@ -399,7 +398,7 @@ func (d *Driver) Stop(ctx context.Context) error {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 
-	d.log.Debug("stopping pipeline", zap.String("driver", pluginName), zap.Time("start", start))
+	d.log.Debug("stopping pipeline", slog.String("driver", pluginName), slog.Time("start", start))
 
 	atomic.StoreUint64(&d.stopped, 1)
 	atomic.StoreUint32(&d.listeners, 0)
@@ -410,13 +409,13 @@ func (d *Driver) Stop(ctx context.Context) error {
 
 	err := d.rdb.Close()
 	if err != nil {
-		d.log.Warn("failed to close Redis client", zap.Error(err))
+		d.log.Warn("failed to close Redis client", slog.Any("error", err))
 	}
 
 	d.log.Debug("pipeline was stopped",
-		zap.String("driver", pluginName),
-		zap.Time("end", time.Now().UTC()),
-		zap.Duration("elapsed", time.Since(start)),
+		slog.String("driver", pluginName),
+		slog.Time("end", time.Now().UTC()),
+		slog.Duration("elapsed", time.Since(start)),
 	)
 
 	return nil
@@ -436,16 +435,16 @@ func (d *Driver) handleRequeue(ctx context.Context, job *Item, delay int) error 
 
 	if result == transitionResultApplied && delay <= 0 {
 		if publishError := d.rdb.Publish(ctx, d.channel, job.GroupID()).Err(); publishError != nil {
-			d.log.Warn("task requeued but queue notification failed", zap.String("taskID", job.ID()), zap.Error(publishError))
+			d.log.Warn("task requeued but queue notification failed", slog.String("taskID", job.ID()), slog.Any("error", publishError))
 		}
 	}
 
 	if result == transitionResultNoop {
-		d.log.Warn("stale task requeue ignored", zap.String("taskID", job.ID()))
+		d.log.Warn("stale task requeue ignored", slog.String("taskID", job.ID()))
 	}
 
 	if result == transitionResultTerminal {
-		d.log.Error("task exhausted its delivery limit and was dead-lettered", zap.String("taskID", job.ID()))
+		d.log.Error("task exhausted its delivery limit and was dead-lettered", slog.String("taskID", job.ID()))
 	}
 
 	return nil

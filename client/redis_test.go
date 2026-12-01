@@ -1,11 +1,11 @@
 package client
 
 import (
+	"log/slog"
 	"testing"
 	"time"
 
 	"github.com/redis/go-redis/v9"
-	"go.uber.org/zap"
 )
 
 func TestRedisClientUsesConfiguredRetryBackoffs(t *testing.T) {
@@ -15,7 +15,7 @@ func TestRedisClientUsesConfiguredRetryBackoffs(t *testing.T) {
 		MaxRetryBackoff: 750 * time.Millisecond,
 	}
 
-	client, err := NewRedisClient(zap.NewNop(), config)
+	client, err := NewRedisClient(slog.New(slog.DiscardHandler), config)
 	if err != nil {
 		t.Fatalf("create Redis client: %v", err)
 	}

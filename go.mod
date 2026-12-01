@@ -1,21 +1,18 @@
-module redisqueue
+module github.com/ASG-Digital/rr-redis-queue
 
-go 1.23
-
-toolchain go1.23.3
+go 1.27.3
 
 require (
 	github.com/alicebob/miniredis/v2 v2.35.0
 	github.com/redis/go-redis/extra/redisotel/v9 v9.7.0
 	github.com/redis/go-redis/v9 v9.7.0
-	github.com/roadrunner-server/api/v4 v4.16.0
-	github.com/roadrunner-server/endure/v2 v2.6.1
-	github.com/roadrunner-server/errors v1.4.1
+	github.com/roadrunner-server/api-plugins/v6 v6.0.0
+	github.com/roadrunner-server/endure/v2 v2.7.0
+	github.com/roadrunner-server/errors v1.5.0
 	go.opentelemetry.io/contrib/propagators/jaeger v1.32.0
 	go.opentelemetry.io/otel v1.32.0
 	go.opentelemetry.io/otel/sdk v1.32.0
-	go.uber.org/zap v1.27.0
-	golang.org/x/sys v0.27.0
+	golang.org/x/sys v0.48.0
 )
 
 require (
@@ -28,5 +25,4 @@ require (
 	github.com/yuin/gopher-lua v1.1.1 // indirect
 	go.opentelemetry.io/otel/metric v1.32.0 // indirect
 	go.opentelemetry.io/otel/trace v1.32.0 // indirect
-	go.uber.org/multierr v1.11.0 // indirect
 )

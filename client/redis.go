@@ -1,12 +1,13 @@
 package client
 
 import (
+	"log/slog"
+
 	"github.com/redis/go-redis/extra/redisotel/v9"
 	"github.com/redis/go-redis/v9"
-	"go.uber.org/zap"
 )
 
-func NewRedisClient(log *zap.Logger, cfg *Config) (redis.UniversalClient, error) {
+func NewRedisClient(log *slog.Logger, cfg *Config) (redis.UniversalClient, error) {
 	tlsConfig, err := tlsConfig(cfg.TLSConfig)
 	if err != nil {
 		return nil, err
@@ -38,12 +39,12 @@ func NewRedisClient(log *zap.Logger, cfg *Config) (redis.UniversalClient, error)
 
 	err = redisotel.InstrumentMetrics(client)
 	if err != nil {
-		log.Warn("failed to instrument redis metrics, driver will work without metrics", zap.Error(err))
+		log.Warn("failed to instrument redis metrics, driver will work without metrics", slog.Any("error", err))
 	}
 
 	err = redisotel.InstrumentTracing(client)
 	if err != nil {
-		log.Warn("failed to instrument redis tracing, driver will work without tracing", zap.Error(err))
+		log.Warn("failed to instrument redis tracing, driver will work without tracing", slog.Any("error", err))
 	}
 
 	return client, nil
