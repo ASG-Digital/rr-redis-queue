@@ -3,6 +3,7 @@ package queue
 import (
 	"context"
 	"encoding/json"
+	"log/slog"
 	"strconv"
 	"sync"
 	"testing"
@@ -10,9 +11,8 @@ import (
 
 	"github.com/alicebob/miniredis/v2"
 	"github.com/redis/go-redis/v9"
-	"github.com/roadrunner-server/api/v4/plugins/v4/jobs"
+	"github.com/roadrunner-server/api-plugins/v6/jobs"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
-	"go.uber.org/zap"
 )
 
 func TestStoreIsAtomicAndDuplicatePushIsIdempotent(t *testing.T) {
@@ -411,7 +411,7 @@ func newTestDriver(t *testing.T) (*Driver, *miniredis.Miniredis) {
 	t.Cleanup(func() { _ = redisClient.Close() })
 
 	return &Driver{
-		log:             zap.NewNop(),
+		log:             slog.New(slog.DiscardHandler),
 		rdb:             redisClient,
 		priorityQueue:   &testPriorityQueue{},
 		tracer:          sdktrace.NewTracerProvider(),

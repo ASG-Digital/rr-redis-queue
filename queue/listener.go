@@ -3,9 +3,8 @@ package queue
 import (
 	"context"
 	"encoding/json"
+	"log/slog"
 	"time"
-
-	"go.uber.org/zap"
 )
 
 func (d *Driver) listen() {
@@ -13,7 +12,7 @@ func (d *Driver) listen() {
 	d.cancel = cancel
 
 	go func(ctx context.Context) {
-		d.log.Debug("subscribing to channel", zap.String("channel", d.channel))
+		d.log.Debug("subscribing to channel", slog.String("channel", d.channel))
 		pubSub := d.rdb.Subscribe(ctx, d.channel)
 		messages := pubSub.Channel()
 		defer func() {
@@ -31,7 +30,7 @@ func (d *Driver) listen() {
 		for {
 			select {
 			case <-ctx.Done():
-				d.log.Debug("listener stopped", zap.String("channel", d.channel))
+				d.log.Debug("listener stopped", slog.String("channel", d.channel))
 				return
 			case msg, open := <-messages:
 				if !open {
@@ -49,28 +48,28 @@ func (d *Driver) listen() {
 				}
 				if msg.Payload != queueName {
 					d.log.Warn("ignoring notification for another queue",
-						zap.String("expected_queue", queueName),
-						zap.String("received_queue", msg.Payload),
+						slog.String("expected_queue", queueName),
+						slog.String("received_queue", msg.Payload),
 					)
 					continue
 				}
-				d.log.Debug("received message", zap.String("queue", queueName))
+				d.log.Debug("received message", slog.String("queue", queueName))
 
 				err := d.processQueue(ctx, queueName)
 				if err != nil {
-					d.log.Error("failed to process durable queue after notification; next poll will retry", zap.Error(err))
+					d.log.Error("failed to process durable queue after notification; next poll will retry", slog.Any("error", err))
 				}
 			case <-ticker.C:
 				d.log.Debug("ticker triggered, processing any pending tasks")
 				if messages == nil {
-					d.log.Debug("resubscribing to Redis notification channel", zap.String("channel", d.channel))
+					d.log.Debug("resubscribing to Redis notification channel", slog.String("channel", d.channel))
 					pubSub = d.rdb.Subscribe(ctx, d.channel)
 					messages = pubSub.Channel()
 				}
 
 				err := d.processQueue(ctx, queueName)
 				if err != nil {
-					d.log.Error("failed to process durable queue; next poll will retry", zap.Error(err))
+					d.log.Error("failed to process durable queue; next poll will retry", slog.Any("error", err))
 				}
 			}
 
@@ -96,14 +95,14 @@ func (d *Driver) processQueue(ctx context.Context, queueName string) error {
 	}
 
 	if len(tasks) == 0 {
-		d.log.Debug("no tasks found in queue", zap.String("queue", queueName))
+		d.log.Debug("no tasks found in queue", slog.String("queue", queueName))
 		return nil
 	}
 
 	for _, task := range tasks {
 		var item Item
 		if unmarshalError := json.Unmarshal([]byte(task.payload), &item); unmarshalError != nil {
-			d.log.Error("task payload is malformed and was dead-lettered", zap.String("taskID", task.id), zap.Error(unmarshalError))
+			d.log.Error("task payload is malformed and was dead-lettered", slog.String("taskID", task.id), slog.Any("error", unmarshalError))
 			if discardError := d.discardMalformed(ctx, queueName, task.id); discardError != nil {
 				return discardError
 			}
@@ -111,7 +110,7 @@ func (d *Driver) processQueue(ctx context.Context, queueName string) error {
 		}
 
 		if item.ID() != task.id || item.Options == nil || item.GroupID() != queueName {
-			d.log.Error("task metadata is inconsistent and was dead-lettered", zap.String("taskID", task.id))
+			d.log.Error("task metadata is inconsistent and was dead-lettered", slog.String("taskID", task.id))
 			if discardError := d.discardMalformed(ctx, queueName, task.id); discardError != nil {
 				return discardError
 			}
@@ -121,9 +120,9 @@ func (d *Driver) processQueue(ctx context.Context, queueName string) error {
 		d.addItemRuntime(&item, task)
 		d.priorityQueue.Insert(&item)
 		d.log.Debug("task reserved and pushed to RoadRunner priority queue",
-			zap.String("taskID", task.id),
-			zap.Int("delivery", task.deliveries),
-			zap.Uint64("queue_size", d.priorityQueue.Len()),
+			slog.String("taskID", task.id),
+			slog.Int("delivery", task.deliveries),
+			slog.Uint64("queue_size", d.priorityQueue.Len()),
 		)
 	}
 
